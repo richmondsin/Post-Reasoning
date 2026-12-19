@@ -18,7 +18,7 @@ identifiers:
     value: "arXiv:2605.06165"
     description: "The paper on arXiv"
 preferred-citation:
-  type: article
+  type: conference-paper
   title: "Post-Reasoning: Improving the Performance of Non-Thinking Models at Negligible Cost"
   authors:
     - given-names: "Richmond Sin Jing Xuan"
@@ -26,6 +26,8 @@ preferred-citation:
       family-names: "Bhardwaj"
     - given-names: "Soujanya"
       family-names: "Poria"
-  journal: "arXiv preprint arXiv:2605.06165"
-  year: 2026
+  collection-title: "The Fifteenth International Conference on Learning Representations (ICLR)"
+  conference:
+    name: "International Conference on Learning Representations (ICLR 2027)"
+  year: 2027
   url: "https://arxiv.org/abs/2605.06165"

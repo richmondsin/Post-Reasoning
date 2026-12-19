@@ -217,11 +217,12 @@ scripts/           model table, download, serve + evaluate, self-distill, train 
 ## 📝 Citation
 
 ```bibtex
-@article{sin2026postreasoning,
-  title   = {Post-Reasoning: Improving the Performance of Non-Thinking Models at Negligible Cost},
-  author  = {Sin, Richmond Jing Xuan and Bhardwaj, Rishabh and Poria, Soujanya},
-  journal = {arXiv preprint arXiv:2605.06165},
-  year    = {2026}
+@inproceedings{sin2026postreasoning,
+  title     = {Post-Reasoning: Improving the Performance of Non-Thinking Models at Negligible Cost},
+  author    = {Sin, Richmond Jing Xuan and Bhardwaj, Rishabh and Poria, Soujanya},
+  booktitle = {The Fifteenth International Conference on Learning Representations (ICLR)},
+  year      = {2027},
+  url       = {https://arxiv.org/abs/2605.06165}
 }
 ```
 
