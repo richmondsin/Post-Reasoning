@@ -9,7 +9,7 @@
 </div>
 <div align="center">
 
-[Richmond Sin Jing Xuan](https://richmondsin.vercel.app/),
+[Richmond Sin Jing Xuan](https://richmondsin.github.io/),
 [Rishabh Bhardwaj](https://www.alphaxiv.org/@rishabh-bhardwaj),
 [Soujanya Poria](https://soujanyaporia.github.io/)
 
