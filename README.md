@@ -1,5 +1,7 @@
 <div align="center">
 <h1>Post-Reasoning</h1>
+
+<a href="https://richmondsin.github.io/Post-Reasoning/"><img src="assets/post_reasoning_cover.gif" alt="Three ways to answer one question. Thinking first spends 26 reasoning tokens before the answer; Direct answers at once; Post-Reasoning answers at once and justifies afterwards, and decoding can stop at the Explanation marker so the answer costs the same as a direct answer." width="100%"></a>
 </div>
 
 <div align="center">
