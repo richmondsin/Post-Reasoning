@@ -15,7 +15,6 @@
 
 [DeCLaRe Lab](https://declare-lab.github.io/), Nanyang Technological University
 
-![ICLR 2027](https://img.shields.io/badge/ICLR-2027-4b44ce)
 [![Website](https://img.shields.io/badge/Website-Post--Reasoning-blue)](https://richmondsin.github.io/Post-Reasoning/)
 [![arXiv](https://img.shields.io/badge/arXiv-2605.06165-b31b1b.svg)](https://arxiv.org/abs/2605.06165)
 [![Models](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Models-yellow)](https://huggingface.co/collections/richmondsin/post-reasoning-6afdf19ca204e7937ef56620)
