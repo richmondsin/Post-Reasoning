@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Post-Reasoning: Improving the Performance of Non-Thinking Models at Negligible Cost</title>
+<meta name="description" content="Post-Reasoning asks a non-thinking model to state the answer first and justify it after. No reasoning token comes before the answer, and accuracy improves in 84.62% of 117 model-benchmark settings.">
+<meta property="og:title" content="Post-Reasoning: Answer First, Justify After">
+<meta property="og:description" content="Improving the performance of non-thinking models at negligible cost. No reasoning token comes before the answer.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230c0c0e'/%3E%3Crect x='7' y='9' width='9' height='14' rx='2.5' fill='%2312805c'/%3E%3Crect x='18' y='9' width='7' height='3' rx='1.5' fill='%23fff' opacity='.85'/%3E%3Crect x='18' y='14.5' width='7' height='3' rx='1.5' fill='%23fff' opacity='.6'/%3E%3Crect x='18' y='20' width='5' height='3' rx='1.5' fill='%23fff' opacity='.4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="static/style.css?v=3">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topnav" id="topnav">
+  <a class="brand" href="#top">Post-Reasoning</a>
+  <nav aria-label="Sections">
+    <a href="#idea">Idea</a><a href="#method">Method</a><a href="#results">Results</a><a href="#tuning">Tuning</a><a href="#analysis">Analysis</a><a href="#models">Models</a>
+  </nav>
+  <a class="btn small" href="https://github.com/richmondsin/Post-Reasoning" target="_blank" rel="noopener">GitHub &nearr;</a>
+</header>
+
+<section class="hero" id="top">
+  <p class="kicker">Post-Reasoning</p>
+  <h1>Improving the Performance of Non-Thinking Models at Negligible Cost</h1>
+  <p class="hero-sub">State the answer first. Justify it after.</p>
+  <p class="authors">
+    <a href="https://richmondsin.vercel.app/" target="_blank" rel="noopener">Richmond Sin Jing Xuan</a>
+    <a href="https://www.alphaxiv.org/@rishabh-bhardwaj" target="_blank" rel="noopener">Rishabh Bhardwaj</a>
+    <a href="https://soujanyaporia.github.io/" target="_blank" rel="noopener">Soujanya Poria</a>
+  </p>
+  <p class="affil"><a href="https://declare-lab.github.io/" target="_blank" rel="noopener">DeCLaRe Lab</a>, Nanyang Technological University</p>
+  <div class="buttons">
+    <a class="btn" href="https://arxiv.org/abs/2605.06165" target="_blank" rel="noopener">Paper &nearr;</a>
+    <a class="btn solid" href="https://github.com/richmondsin/Post-Reasoning" target="_blank" rel="noopener">Code &nearr;</a>
+    <a class="btn" href="https://huggingface.co/collections/richmondsin/post-reasoning-6afdf19ca204e7937ef56620" target="_blank" rel="noopener">Models &nearr;</a>
+    <a class="btn" href="#results">Results</a>
+  </div>
+
+  <figure class="film" id="film" aria-label="Animation: three ways to answer the same question. Thinking first spends tokens before the answer; Direct answers at once; Post-Reasoning answers at once and justifies afterwards, and decoding can stop at the Explanation marker.">
+    <div class="film-q">
+      <span class="film-q-lab">Question</span>
+      <span class="film-q-txt">A train covers 60&nbsp;km in 45&nbsp;minutes. What is its speed in km/h?</span>
+    </div>
+    <div class="lanes" id="lanes"></div>
+    <div class="film-foot">
+      <button class="ctl play" id="film-play" aria-label="Pause"></button>
+      <p id="film-cap"></p>
+    </div>
+    <div class="film-ch" id="film-ch"></div>
+  </figure>
+  <p class="film-note">Illustration. Each square is one token.</p>
+</section>
+
+<main id="main">
+
+<section class="col intro">
+  <p class="tldr">Reasoning before the answer costs tokens and time, and many tasks need little of it. <b>Post-Reasoning</b>
+    changes one instruction: the model states the final answer first, then justifies it. No reasoning token comes before the
+    answer, so if decoding stops at the <code>Explanation:</code> marker, the answer costs what a direct answer costs. Yet
+    the answer itself gets better.</p>
+  <dl class="nums" data-rv>
+    <div><dt>84.6%</dt><dd>of 117 model&ndash;benchmark settings improve with Post-Reason prompting</dd></div>
+    <div><dt>+15.6%</dt><dd>mean relative improvement over direct answering</dd></div>
+    <div><dt>91.1%</dt><dd>of 90 settings improve with supervised Post-Reason tuning</dd></div>
+    <div><dt>+0.4</dt><dd>extra tokens to the answer (median 10.9 vs 10.5)</dd></div>
+  </dl>
+</section>
+
+<section id="idea" class="section">
+  <div class="col">
+    <h2>The idea</h2>
+    <p>Chain-of-thought prompting gives the answer two kinds of help. One is the <b>instruction</b> (F1), such as
+      &ldquo;think step by step&rdquo;. The other is the <b>reasoning tokens</b> (F2) the model writes before the answer.
+      Most explanations of chain-of-thought credit the tokens, but they are also what makes thinking slow and expensive.</p>
+    <p>Post-Reasoning keeps the instruction and moves the tokens behind the answer. The model is asked to
+      &ldquo;state the final result first, then justify&rdquo;. Because the model knows a justification must follow, the
+      instruction already shapes how it computes the answer.</p>
+  </div>
+
+  <figure class="fig mid" data-rv>
+    <div class="order">
+      <div class="order-row">
+        <div class="order-lab"><span>Think first</span><em>chain-of-thought</em></div>
+        <div class="order-seq">
+          <span class="blk in">x</span><span class="blk ins">&delta;<sub>t</sub> &ldquo;think step by step&rdquo;</span>
+          <span class="arr"></span><span class="blk rsn">c<sub>t</sub> reasoning</span>
+          <span class="arr"></span><span class="blk ans">y answer</span>
+        </div>
+        <div class="order-eq"><i>c<sub>t</sub></i> ~ LM(&middot; | <i>x</i>, <i>&delta;<sub>t</sub></i>), &nbsp;<i>y</i> ~ LM(&middot; | <i>x</i>, <i>&delta;<sub>t</sub></i>, <i>c<sub>t</sub></i>)</div>
+      </div>
+      <div class="order-row ours">
+        <div class="order-lab"><span>Post-Reasoning</span><em>ours</em></div>
+        <div class="order-seq">
+          <span class="blk in">x</span><span class="blk ins">&delta;<sub>p</sub> &ldquo;answer first, then justify&rdquo;</span>
+          <span class="arr"></span><span class="blk ans">y answer</span>
+          <span class="cut" title="Stop decoding here">stop</span><span class="blk jst">c<sub>p</sub> justification</span>
+        </div>
+        <div class="order-eq"><i>y</i> ~ LM(&middot; | <i>x</i>, <i>&delta;<sub>p</sub></i>), &nbsp;<i>c<sub>p</sub></i> ~ LM(&middot; | <i>x</i>, <i>&delta;<sub>p</sub></i>, <i>y</i>)</div>
+      </div>
+    </div>
+    <figcaption>The order of generation. In chain-of-thought the answer <i>y</i> waits for the reasoning <i>c<sub>t</sub></i>.
+      In Post-Reasoning the answer comes right after the prompt; the justification <i>c<sub>p</sub></i> is optional and can
+      be cut with a stop marker.</figcaption>
+  </figure>
+
+  <div class="col">
+    <p>The change is one line of the prompt. Every benchmark prompt is 3-shot and asks for the answer as
+      <code>Answer: X</code>; the Post-Reason shots add an <code>Explanation:</code> after the answer.</p>
+  </div>
+
+  <div class="pair prompts" data-rv>
+    <figure class="fig prompt">
+      <h3>Direct</h3>
+      <p class="prompt-sfx">&hellip; Answer immediately without any explanation or reasoning.</p>
+      <pre class="out"><span class="o-ans">Answer: 80</span></pre>
+    </figure>
+    <figure class="fig prompt ours">
+      <h3>Post-Reason</h3>
+      <p class="prompt-sfx">&hellip; State the final answer immediately as &lsquo;Answer: [Answer].&rsquo; THEN, explain your reasoning in &lsquo;Explanation:&rsquo;</p>
+      <pre class="out"><span class="o-ans">Answer: 80</span><span class="o-cut">stop=["Explanation"] ends here</span><span class="o-jst">Explanation: 45 minutes is 0.75 hours, so the
+speed is 60 / 0.75 = 80 km/h.</span></pre>
+    </figure>
+  </div>
+</section>
+
+<section id="method" class="section">
+  <div class="col">
+    <h2>The method</h2>
+    <p>Post-Reasoning works in two ways. <b>Post-Reason prompting</b> is only the instruction above: no extra model, no
+      tool and no change to the decoder. <b>Supervised Post-Reason tuning</b> puts the behaviour into the weights with a
+      small LoRA run, where the loss falls only on the justification that follows the answer.</p>
+  </div>
+
+  <div class="col">
+    <ol class="steps">
+      <li><b>The problems.</b> 3,500 integer-answer problems from NuminaMath-CoT. Sources that overlap with the test sets
+        (<code>aops_forum</code>, <code>math</code>, <code>gsm8k</code>, <code>amc_aime</code>) and proofs are removed.</li>
+      <li><b>Self-distillation.</b> Given the problem and the known answer, the base model writes its own formal
+        justification. Traces that leak the answer or are shorter than 20 words are regenerated.</li>
+      <li><b>The masked loss.</b> The prompt and the answer are masked. Only the justification tokens carry loss:
+        <span class="eq">&#8466; = &minus;&sum;<sub>i</sub> log <i>P</i><sub>&theta;</sub>(<i>c<sub>i</sub></i> | <i>x</i>, <i>y</i>, <i>c</i><sub>&lt;i</sub>)</span>.</li>
+      <li><b>LoRA.</b> Rank 16, alpha 32, dropout 0.05; learning rate 2&times;10<sup>&minus;5</sup> with a cosine schedule,
+        3 epochs, effective batch 32. The adapter is then merged into the base model.</li>
+      <li><b>At test time.</b> The tuned model answers first on its own. Stop at <code>Explanation</code> to read only the
+        answer, or let it continue for a readable justification.</li>
+    </ol>
+  </div>
+
+  <figure class="fig mid" data-rv>
+    <h3>Where the loss falls</h3>
+    <div class="mask" id="mask"></div>
+    <div class="legend"><span><i class="sw m-off"></i>masked (label &minus;100)</span><span><i class="sw m-on"></i>loss on the justification</span></div>
+    <figcaption>One training sequence. The model is never trained to predict the answer, yet the answer improves,
+      because a justification it must write next shapes how it computes the answer.</figcaption>
+  </figure>
+
+  <div class="pair">
+    <figure class="fig" data-rv>
+      <h3>The training problems</h3>
+      <div class="comp" id="comp"></div>
+      <figcaption>3,500 NuminaMath problems, from standard algebra to multi-step olympiad logic.</figcaption>
+    </figure>
+    <figure class="fig" data-rv>
+      <h3>Whose justifications to train on</h3>
+      <div class="table-scroll">
+        <table class="tbl num">
+          <thead><tr><th>Training traces</th><th>MATH</th><th>GPQA</th><th>MMLU-Pro</th><th>BBH</th></tr></thead>
+          <tbody>
+            <tr><th>Expert distillation</th><td>26.50</td><td>36.40</td><td>54.00</td><td>59.53</td></tr>
+            <tr><th>Rephrased distillation</th><td>26.18</td><td>38.43</td><td>54.03</td><td>59.50</td></tr>
+            <tr class="ours"><th>Self-distillation</th><td class="best">27.21</td><td class="best">45.17</td><td class="best">54.53</td><td class="best">59.94</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figcaption>Accuracy (%) on Mistral-Small (24B). Justifications in the model's own words beat a stronger
+        model's traces, most of all on GPQA (+8.8 points).</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="results" class="section">
+  <div class="col">
+    <h2>Results</h2>
+    <p>We test 13 models from 7 families, from 4B to 70B parameters and including three proprietary models, on 9
+      benchmarks: competition mathematics (AMC 8/10/12, HMMT February and November), grade-school mathematics (GSM8K),
+      graduate science (GPQA), multi-domain knowledge (MMLU-Pro) and multi-step logic (BIG-Bench Hard). All runs use
+      greedy decoding.</p>
+    <p>Post-Reason prompting beats direct answering in <b>99 of the 117</b> settings. The gains are largest where the
+      task needs several steps: on average +25.0% relative on AMC, +23.1% on HMMT and +10.1% on GPQA, against +1.1% on
+      GSM8K, where direct answers are already strong.</p>
+  </div>
+
+  <figure class="fig wide" data-rv>
+    <h3>Gain of Post-Reason prompting over Direct, by benchmark</h3>
+    <div class="legend"><span><i class="dot ours"></i>a model that improves</span><span><i class="dot lose"></i>a model that loses</span></div>
+    <div class="strip" id="strip-main"></div>
+    <figcaption>Each dot is one of the 13 models, placed by its change in accuracy points. Hover a dot to follow that model
+      across the benchmarks.</figcaption>
+  </figure>
+
+  <div class="col">
+    <p>Pick a benchmark to see every model's accuracy under the three conditions. The tuned models, in orange, are trained
+      only on mathematics.</p>
+  </div>
+
+  <figure class="fig wide" data-rv>
+    <div class="bar-top">
+      <div class="seg" id="bench-seg" role="group" aria-label="Benchmark"></div>
+    </div>
+    <div class="legend"><span><i class="dot base"></i>Direct</span><span><i class="dot ours"></i>Post-Reason prompting</span><span><i class="dot tuned"></i>Post-Reason tuned</span></div>
+    <div class="dumb" id="dumb"></div>
+    <figcaption>Accuracy (%). Proprietary models are evaluated by prompting only.</figcaption>
+    <details class="fulltable">
+      <summary>Full table, all models and benchmarks</summary>
+      <div class="table-scroll" id="full-table"></div>
+    </details>
+  </figure>
+</section>
+
+<section id="tuning" class="section">
+  <div class="col">
+    <h2>Post-Reason tuning</h2>
+    <p>Supervised Post-Reason tuning goes further than the prompt. Trained on 3,500 mathematics problems, the ten tuned
+      models beat direct answering in <b>82 of 90</b> settings and beat Post-Reason prompting in <b>66 of 90</b>, by
+      7.17% relative on average. The gains carry over to science, knowledge and logic benchmarks the training never
+      touched.</p>
+  </div>
+
+  <dl class="col nums nums-3" data-rv>
+    <div><dt>82 / 90</dt><dd>settings where the tuned model beats direct answering</dd></div>
+    <div><dt>66 / 90</dt><dd>settings where it beats Post-Reason prompting</dd></div>
+    <div><dt>+7.47</dt><dd>points at most over prompting (Gemma-3 12B, AMC 8)</dd></div>
+  </dl>
+
+  <figure class="fig wide" data-rv>
+    <h3>Gain of Post-Reason tuning over Post-Reason prompting, by benchmark</h3>
+    <div class="legend"><span><i class="dot tuned"></i>a model that improves</span><span><i class="dot lose"></i>a model that loses</span></div>
+    <div class="strip" id="strip-tuned"></div>
+    <figcaption>The largest gains are on competition mathematics, where the training data sits. GPQA improves for 8 of
+      10 models although the training has no science questions.</figcaption>
+  </figure>
+
+  <div class="pair">
+    <figure class="fig" data-rv>
+      <h3>Masking the answer helps</h3>
+      <div class="table-scroll">
+        <table class="tbl num">
+          <thead><tr><th>Model</th><th class="l">Loss on</th><th>AMC 10</th><th>GPQA</th><th>MMLU-Pro</th></tr></thead>
+          <tbody>
+            <tr><th rowspan="2">Qwen3.5 (4B)</th><td class="l">all tokens</td><td>9.75</td><td>40.90</td><td>44.90</td></tr>
+            <tr class="ours"><td class="l">justification</td><td class="best">10.86</td><td class="best">42.87</td><td class="best">45.70</td></tr>
+            <tr><th rowspan="2">Ministral-3 (14B)</th><td class="l">all tokens</td><td>14.51</td><td>35.51</td><td>51.43</td></tr>
+            <tr class="ours"><td class="l">justification</td><td class="best">16.01</td><td class="best">39.68</td><td class="best">54.91</td></tr>
+            <tr><th rowspan="2">Llama-3.3 (70B)</th><td class="l">all tokens</td><td>32.01</td><td>48.09</td><td>51.67</td></tr>
+            <tr class="ours"><td class="l">justification</td><td class="best">33.15</td><td class="best">49.36</td><td class="best">53.31</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figcaption>Mean accuracy (%) over three seeds. Putting the loss only on the justification wins in all nine cells,
+        by 0.8 to 4.2 points.</figcaption>
+    </figure>
+    <figure class="fig" data-rv>
+      <h3>Reasoning data transfers better</h3>
+      <div class="xfer" id="xfer"></div>
+      <figcaption>Mean accuracy (%) over the ten models after tuning on NuminaMath or on MMLU. Mathematical reasoning
+        transfers better than factual recall, even to MMLU-Pro.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="analysis" class="section">
+  <div class="col">
+    <h2>Why it works</h2>
+    <p>Is the gain only from asking for more text after the answer? We keep &ldquo;state the final answer
+      immediately&rdquo; and change what follows: a summary, a confidence report, or a justification. Only the
+      justification ties the answer to the tokens after it, and it gives the best accuracy on all three benchmarks tested.</p>
+  </div>
+
+  <figure class="fig mid" data-rv>
+    <h3>What the model is asked to write after the answer</h3>
+    <div class="legend"><span><i class="sw a-sum"></i>Post-Summary</span><span><i class="sw a-conf"></i>Post-Confidence</span><span><i class="sw a-rsn"></i>Post-Reason</span></div>
+    <div class="abl" id="abl"></div>
+    <figcaption>Average accuracy (%) over the models. Since a model computes information for future tokens at the current
+      position, a justification that must follow changes the computation of the answer itself.</figcaption>
+  </figure>
+
+  <div class="col">
+    <p>Post-Reasoning also works on top of thinking. With native thinking on (open models) or low-effort thinking
+      (proprietary models), the Post-Reason instruction improves <b>all 27</b> low-effort proprietary settings, by
+      +4.26 points on average, and 48 of 63 open-model settings, by +7.11 points on average.</p>
+  </div>
+
+  <figure class="fig wide" data-rv>
+    <div class="bar-top">
+      <h3>With thinking on: gain of the Post-Reason instruction, by benchmark</h3>
+      <div class="seg" id="think-seg" role="group" aria-label="Models">
+        <button data-k="prop" class="on">Proprietary, low effort</button><button data-k="open">Open, native thinking</button>
+      </div>
+    </div>
+    <div class="legend"><span><i class="dot ours"></i>a model that improves</span><span><i class="dot lose"></i>a model that loses</span></div>
+    <div class="strip" id="strip-think"></div>
+    <figcaption>Appendix D of the paper. The comparison is between thinking with and without the Post-Reason
+      instruction, so both arms spend thinking tokens.</figcaption>
+  </figure>
+
+  <div class="col">
+    <p>And the answer stays cheap. With decoding stopped when the answer field is complete, Post-Reason reaches the
+      answer within 0.02&ndash;0.07 seconds of Direct. Across 90 model&ndash;benchmark cells, the answer came before the
+      justification and parsed on at least 99.6% of examples.</p>
+  </div>
+
+  <div class="pair">
+    <figure class="fig" data-rv>
+      <h3>Time to the final answer token</h3>
+      <div class="table-scroll">
+        <table class="tbl num">
+          <thead><tr><th>Strategy</th><th>Llama 8B</th><th>Llama 70B</th><th>Qwen 9B</th></tr></thead>
+          <tbody>
+            <tr><th>Direct</th><td>0.02&ndash;0.05 s</td><td>0.07&ndash;0.17 s</td><td>0.04&ndash;0.08 s</td></tr>
+            <tr class="ours"><th>Post-Reason</th><td>0.05 s</td><td>0.15&ndash;0.24 s</td><td>0.06&ndash;0.09 s</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figcaption>Llama-3.1 (8B), Llama-3.3 (70B) and Qwen3.5 (9B). Post-Reason stops when the answer field is complete. Range of per-benchmark medians over nine benchmarks, single requests on an idle H200.</figcaption>
+    </figure>
+    <figure class="fig" data-rv>
+      <h3>Tokens to the answer</h3>
+      <div class="ttok" id="ttok"></div>
+      <figcaption>Median tokens before the answer is complete, over 90 model&ndash;benchmark cells.</figcaption>
+    </figure>
+  </div>
+
+  <div class="col">
+    <p class="note"><b>Limitations.</b> Tasks that need deep search, such as HMMT, stay bounded and may still need
+      explicit chain-of-thought. Gains on GSM8K are small and sometimes negative, since direct answers are already strong
+      there. Self-distillation gives a weaker signal on shallow factual tasks than on multi-step problems.</p>
+  </div>
+</section>
+
+<section id="models" class="section">
+  <div class="col">
+    <h2>Models</h2>
+    <p>The ten Post-Reason tuned models, with the LoRA adapter merged into the base model (bf16), are in the Hugging Face
+      collection <a href="https://huggingface.co/collections/richmondsin/post-reasoning-6afdf19ca204e7937ef56620" target="_blank" rel="noopener">richmondsin/post-reasoning</a>.
+      Each follows the license of its base model.</p>
+  </div>
+  <div class="fig mid table-scroll">
+    <table class="tbl models" id="models-table">
+      <thead><tr><th>Family</th><th>Base model</th><th>Post-Reason tuned model</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="col">
+    <div class="code">
+      <button class="btn small copy" data-copy="quick-code">Copy</button>
+<pre><code id="quick-code">from vllm import LLM, SamplingParams
+
+llm = LLM(model="richmondsin/Qwen3.5-4B-Post-Reasoning")
+msg = [{"role": "user", "content": "What is 10 + 2? State the final answer immediately and justify your answer."}]
+
+# the answer and its justification
+print(llm.chat(msg, SamplingParams(temperature=0, max_tokens=512))[0].outputs[0].text)
+# only the answer, at the cost of a direct answer
+print(llm.chat(msg, SamplingParams(temperature=0, max_tokens=512, stop=["Explanation"]))[0].outputs[0].text)</code></pre>
+    </div>
+  </div>
+</section>
+
+<section id="bibtex" class="section">
+  <div class="col">
+    <h2>Citation</h2>
+    <div class="code">
+      <button class="btn small copy" data-copy="bib-code">Copy</button>
+<pre><code id="bib-code">@article{sin2026postreasoning,
+  title   = {Post-Reasoning: Improving the Performance of Non-Thinking Models at Negligible Cost},
+  author  = {Sin, Richmond Jing Xuan and Bhardwaj, Rishabh and Poria, Soujanya},
+  journal = {arXiv preprint arXiv:2605.06165},
+  year    = {2026}
+}</code></pre>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="footer">
+  <p><a href="https://declare-lab.github.io/" target="_blank" rel="noopener">DeCLaRe Lab</a>, Nanyang Technological University</p>
+  <p><a href="https://arxiv.org/abs/2605.06165" target="_blank" rel="noopener">Paper</a> &middot;
+     <a href="https://github.com/richmondsin/Post-Reasoning" target="_blank" rel="noopener">Code</a> &middot;
+     <a href="https://huggingface.co/collections/richmondsin/post-reasoning-6afdf19ca204e7937ef56620" target="_blank" rel="noopener">Models</a></p>
+</footer>
+
+<div class="tip" id="tip" role="tooltip"></div>
+<script src="static/data.js?v=2"></script>
+<script src="static/page.js?v=3"></script>
+</body>
+</html>

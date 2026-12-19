@@ -7,12 +7,13 @@
 </div>
 <div align="center">
 
-[Richmond Sin Jing Xuan](https://richmondsin.vercel.app/)<sup>1</sup>,
-[Rishabh Bhardwaj](https://www.alphaxiv.org/@rishabh-bhardwaj)<sup>1</sup>,
-[Soujanya Poria](https://soujanyaporia.github.io/)<sup>1</sup>
+[Richmond Sin Jing Xuan](https://richmondsin.vercel.app/),
+[Rishabh Bhardwaj](https://www.alphaxiv.org/@rishabh-bhardwaj),
+[Soujanya Poria](https://soujanyaporia.github.io/)
 
-<sup>1</sup>[DeCLaRe Lab](https://declare-lab.github.io/), Nanyang Technological University
+[DeCLaRe Lab](https://declare-lab.github.io/), Nanyang Technological University
 
+[![Website](https://img.shields.io/badge/Website-Post--Reasoning-blue)](https://richmondsin.github.io/Post-Reasoning/)
 [![arXiv](https://img.shields.io/badge/arXiv-2605.06165-b31b1b.svg)](https://arxiv.org/abs/2605.06165)
 [![Models](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Models-yellow)](https://huggingface.co/collections/richmondsin/post-reasoning-6afdf19ca204e7937ef56620)
 
@@ -20,6 +21,9 @@
 
 This repository contains the official implementation and evaluation code of **Post-Reasoning: Improving the Performance
 of Non-Thinking Models at Negligible Cost** ([arXiv 2605.06165](https://arxiv.org/abs/2605.06165)).
+
+🌐 **Project page:** [richmondsin.github.io/Post-Reasoning](https://richmondsin.github.io/Post-Reasoning/), with the
+method, interactive results for all 13 models and 9 benchmarks, and the released models.
 
 Reasoning traces before the answer increase the token cost and the latency of each query. Many tasks need little or no
 reasoning. Post-Reasoning improves instruction-tuned (non-thinking) models with a different instruction: the model
