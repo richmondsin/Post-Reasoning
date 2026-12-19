@@ -36,7 +36,7 @@ tuning puts this behaviour into the weights: the loss is only on the justificati
 
 ## 📢 News
 
-- 🎉 **Post-Reasoning has been accepted to ICLR 2027!**
+- **[2026-12-17]** 🎉 Post-Reasoning has been accepted to **ICLR 2027**!
 
 ## ✨ Highlights
 
