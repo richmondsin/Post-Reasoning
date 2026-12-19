@@ -356,20 +356,6 @@ speed is 60 / 0.75 = 80 km/h.</span></pre>
       <tbody></tbody>
     </table>
   </div>
-  <div class="col">
-    <div class="code">
-      <button class="btn small copy" data-copy="quick-code">Copy</button>
-<pre><code id="quick-code">from vllm import LLM, SamplingParams
-
-llm = LLM(model="richmondsin/Qwen3.5-4B-Post-Reasoning")
-msg = [{"role": "user", "content": "What is 10 + 2? State the final answer immediately and justify your answer."}]
-
-# the answer and its justification
-print(llm.chat(msg, SamplingParams(temperature=0, max_tokens=512))[0].outputs[0].text)
-# only the answer, at the cost of a direct answer
-print(llm.chat(msg, SamplingParams(temperature=0, max_tokens=512, stop=["Explanation"]))[0].outputs[0].text)</code></pre>
-    </div>
-  </div>
 </section>
 
 <section id="bibtex" class="section">
